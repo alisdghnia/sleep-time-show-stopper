@@ -3,7 +3,7 @@
   "name": "Sleep Time Show Stopper",
   "version": "1.0",
   "description": "Automatically pauses videos and exits fullscreen after a set time",
-  "permissions": ["scripting", "activeTab", "storage", "tabs"],
+  "permissions": ["alarms", "scripting", "activeTab", "storage", "tabs"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_popup": "popup.html",

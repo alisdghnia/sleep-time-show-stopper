@@ -1,21 +1,10 @@
-// Variable to store the timer ID
-let timerId = null;
-let screenshotOptions = {
-  takeScreenshot: true,
-  captureFullPage: false
-};
+// Chrome stops this script when it is idle, so the timer is a Chrome alarm:
+// alarms survive that and wake the script up again.
+const ALARM_NAME = 'pauseVideos';
 
 // Listen for messages from the popup
 chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
   if (request.action === 'startTimer') {
-    // Store screenshot options
-    if (request.takeScreenshot !== undefined) {
-      screenshotOptions.takeScreenshot = request.takeScreenshot;
-    }
-    if (request.captureFullPage !== undefined) {
-      screenshotOptions.captureFullPage = request.captureFullPage;
-    }
-    
     startTimer(request.endTime);
     sendResponse({status: 'Timer started'});
   } else if (request.action === 'cancelTimer') {
@@ -35,59 +24,41 @@ chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
   return true; // Required for async sendResponse
 });
 
-// Check if there's an active timer when the extension starts
-chrome.storage.local.get(['timerActive', 'endTime', 'takeScreenshot', 'captureFullPage'], function(result) {
-  if (result.takeScreenshot !== undefined) {
-    screenshotOptions.takeScreenshot = result.takeScreenshot;
-  }
-  if (result.captureFullPage !== undefined) {
-    screenshotOptions.captureFullPage = result.captureFullPage;
-  }
-  
-  if (result.timerActive && result.endTime) {
-    const now = Date.now();
-    if (result.endTime > now) {
-      startTimer(result.endTime);
-    } else {
-      // Timer has already expired, clean up
-      chrome.storage.local.set({
-        timerActive: false,
-        endTime: null
-      });
-    }
+chrome.alarms.onAlarm.addListener(function(alarm) {
+  if (alarm.name === ALARM_NAME) {
+    executeActions();
   }
 });
 
+// Alarms can be lost when the browser restarts, so restore a running timer
+chrome.runtime.onStartup.addListener(function() {
+  chrome.storage.local.get(['timerActive', 'endTime'], function(result) {
+    if (!result.timerActive || !result.endTime) return;
+    if (result.endTime > Date.now()) {
+      startTimer(result.endTime);
+    } else {
+      resetTimerState();
+    }
+  });
+});
+
 function startTimer(endTime) {
-  // Cancel any existing timer
-  cancelTimer();
-  
-  const timeUntilEnd = endTime - Date.now();
-  
-  if (timeUntilEnd <= 0) {
-    executeActions();
-    return;
-  }
-  
-  // Set a new timer
-  timerId = setTimeout(function() {
-    executeActions();
-  }, timeUntilEnd);
-  
-  console.log(`Timer set for ${timeUntilEnd}ms (${new Date(endTime).toLocaleTimeString()})`);
+  // Creating an alarm with the same name replaces the old one
+  chrome.alarms.create(ALARM_NAME, { when: endTime });
+  console.log(`Timer set for ${new Date(endTime).toLocaleTimeString()}`);
 }
 
 function cancelTimer() {
-  if (timerId !== null) {
-    clearTimeout(timerId);
-    timerId = null;
-    console.log('Timer cancelled');
-  }
+  chrome.alarms.clear(ALARM_NAME);
+  console.log('Timer cancelled');
 }
 
 async function executeActions() {
   console.log('Timer expired, executing actions');
   
+  // The popup saves these; read them here because this script may have been restarted
+  const screenshotOptions = await chrome.storage.local.get({ takeScreenshot: true, captureFullPage: false });
+
   // Take a screenshot first if enabled
   if (screenshotOptions.takeScreenshot) {
     try {
@@ -99,7 +70,7 @@ async function executeActions() {
   }
   
   // Get the active tab
-  chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
+  chrome.tabs.query({active: true, lastFocusedWindow: true}, function(tabs) {
     if (tabs.length === 0) {
       console.error('No active tab found');
       resetTimerState();
@@ -130,7 +101,7 @@ function resetTimerState() {
 async function captureScreenshot(captureFullPage = false) {
   try {
     // Get the active tab
-    const tabs = await chrome.tabs.query({active: true, currentWindow: true});
+    const tabs = await chrome.tabs.query({active: true, lastFocusedWindow: true});
     
     if (tabs.length === 0) {
       throw new Error('No active tab found');

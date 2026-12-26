@@ -3,7 +3,7 @@
   "name": "Simple Video Pauser",
   "version": "1.0",
   "description": "Simply pauses videos after a set time",
-  "permissions": ["scripting", "activeTab", "storage", "tabs"],
+  "permissions": ["alarms", "scripting", "activeTab", "storage", "tabs"],
   "action": {
     "default_popup": "popup.html"
   },

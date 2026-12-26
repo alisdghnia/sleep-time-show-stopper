@@ -38,8 +38,9 @@ function pauseAllVideos() {
       }
     }
     
-    // If no videos found or paused, try common player buttons
-    if (videosPaused === 0) {
+    // If the page has no video element, try common player buttons.
+    // (With a paused video, clicking these would start it again.)
+    if (videos.length === 0) {
       // Common play/pause button selectors
       const buttonSelectors = [
         '.ytp-play-button', // YouTube
